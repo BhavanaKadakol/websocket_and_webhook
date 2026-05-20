@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket & Webhook Real-time Explorer</title>
+    
+    <!-- Google Fonts: Outfit & Fira Code -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Link to our stylesheet -->
+    <link rel="stylesheet" href="/static/style.css">
+    
+    <!-- Socket.io client library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+</head>
+<body>
+    <div class="glass-bg"></div>
+    <div class="glow-container">
+        <div class="glow-circle cyan"></div>
+        <div class="glow-circle purple"></div>
+    </div>
+
+    <div class="app-container">
+        <!-- Header -->
+        <header>
+            <div class="logo-area">
+                <div class="logo-icon"><i class="fa-solid fa-circle-nodes"></i></div>
+                <div class="logo-text">
+                    <h1>Real-Time Sync</h1>
+                    <p>WebSocket & Webhook Educational POC</p>
+                </div>
+            </div>
+            
+            <div class="status-panel">
+                <div class="status-indicator">
+                    <span class="pulse-dot" id="ws-status-dot"></span>
+                    <span class="status-text" id="ws-status-text">Connecting...</span>
+                </div>
+                <div class="clients-counter">
+                    <i class="fa-solid fa-users"></i>
+                    <span>Active Clients: <strong id="ws-clients-count">0</strong></span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Concept Diagram / Quick Explanation -->
+        <section class="concept-section glass-card">
+            <div class="card-header">
+                <h2><i class="fa-solid fa-compass"></i> Conceptualizing the Architectures</h2>
+                <button class="toggle-btn" id="toggle-diagram-btn"><i class="fa-solid fa-chevron-up"></i></button>
+            </div>
+            <div class="diagram-grid" id="concept-diagram-body">
+                <div class="concept-card ws-concept">
+                    <h3><span class="badge ws-badge">WebSocket</span> Persistent Bi-directional Channel</h3>
+                    <p>WebSocket starts as an HTTP request and upgrades to a long-lived, full-duplex TCP socket connection. Either side (client or server) can push data at any time with extremely low overhead.</p>
+                    <div class="flow-visual">
+                        <div class="node">Browser</div>
+                        <div class="arrow bi-directional">
+                            <span class="arrow-text">Persistent TCP Stream</span>
+                            <div class="arrow-line"></div>
+                        </div>
+                        <div class="node">Our Python Server</div>
+                    </div>
+                </div>
+                
+                <div class="concept-card wh-concept">
+                    <h3><span class="badge wh-badge">Webhook</span> Event-driven HTTP POST callback</h3>
+                    <p>Webhooks are user-defined HTTP POST callbacks. When an event happens in an external system, it sends an HTTP request to our server. We then broadcast it to the browser via the active WebSocket connection.</p>
+                    <div class="flow-visual">
+                        <div class="node external">External System (Stripe/GitHub)</div>
+                        <div class="arrow one-way">
+                            <span class="arrow-text">HTTP POST (Event)</span>
+                            <div class="arrow-line"></div>
+                        </div>
+                        <div class="node">Our Python Server</div>
+                        <div class="arrow ws-push">
+                            <span class="arrow-text">WS Broadcast</span>
+                            <div class="arrow-line"></div>
+                        </div>
+                        <div class="node">Browser</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Workspace Grid -->
+        <main class="workspace-grid">
+            
+            <!-- LEFT PANEL: WebSockets (Active Interaction) -->
+            <section class="glass-card websocket-panel">
+                <div class="card-header">
+                    <h2><i class="fa-solid fa-plug"></i> WebSocket playground</h2>
+                    <span class="badge ws-badge">Real-time Terminal</span>
+                </div>
+                
+                <div class="panel-body">
+                    <!-- Send message box -->
+                    <div class="message-composer">
+                        <div class="input-group">
+                            <input type="text" id="ws-input-message" placeholder="Type a message to send over WebSocket..." autocomplete="off">
+                            <button id="ws-send-btn" class="primary-btn"><i class="fa-solid fa-paper-plane"></i> Send</button>
+                        </div>
+                        <div class="quick-tags">
+                            <span class="tag-label">Presets:</span>
+                            <button class="preset-tag" data-msg="Ping 🏓">Ping</button>
+                            <button class="preset-tag" data-msg="Request system status report 📊">Request Report</button>
+                            <button class="preset-tag" data-msg="Hello from the browser! 🚀">Hello Server</button>
+                        </div>
+                    </div>
+
+                    <!-- Logs Stream -->
+                    <div class="stream-container">
+                        <div class="stream-header">
+                            <h3>WebSocket Live Stream</h3>
+                            <button class="clear-btn" id="clear-ws-logs"><i class="fa-solid fa-trash-can"></i> Clear</button>
+                        </div>
+                        <div class="log-stream" id="ws-log-stream">
+                            <!-- Logs will be populated here -->
+                            <div class="empty-state">
+                                <i class="fa-solid fa-network-wired"></i>
+                                <p>Waiting for events...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- RIGHT PANEL: Webhooks (Receiver & Simulator) -->
+            <section class="glass-card webhook-panel">
+                <div class="card-header">
+                    <h2><i class="fa-solid fa-bell"></i> Webhook Receiver & Simulator</h2>
+                    <span class="badge wh-badge">Event Trigger</span>
+                </div>
+                
+                <div class="panel-body">
+                    <!-- Webhook details -->
+                    <div class="webhook-endpoint-info">
+                        <div class="info-row">
+                            <span class="label">Webhook Endpoint:</span>
+                            <span class="value code-highlight" id="webhook-url-text">http://localhost:5000/webhook</span>
+                            <button class="icon-btn" id="copy-webhook-url" title="Copy URL"><i class="fa-regular fa-copy"></i></button>
+                        </div>
+                        <div class="info-row">
+                            <span class="label">Method:</span>
+                            <span class="value method-post">POST</span>
+                        </div>
+                    </div>
+
+                    <!-- Webhook Simulator -->
+                    <div class="webhook-simulator">
+                        <h3>Simulate an External Webhook Post</h3>
+                        <div class="simulator-controls">
+                            <div class="form-row">
+                                <label for="wh-event-type">Simulated Event:</label>
+                                <select id="wh-event-type">
+                                    <option value="payment.succeeded">💳 payment.succeeded (Stripe style)</option>
+                                    <option value="github.push">🐙 github.push (GitHub style)</option>
+                                    <option value="user.created">👤 user.created (Auth0 style)</option>
+                                    <option value="custom.alert">🚨 custom.alert (Custom webhook)</option>
+                                </select>
+                            </div>
+                            
+                            <div class="form-row">
+                                <label for="wh-payload">JSON Payload:</label>
+                                <textarea id="wh-payload" rows="5"></textarea>
+                            </div>
+
+                            <button id="wh-trigger-btn" class="accent-btn"><i class="fa-solid fa-bolt"></i> Fire Webhook</button>
+                        </div>
+                    </div>
+
+                    <!-- Webhook Curl Copy -->
+                    <div class="curl-generator">
+                        <div class="curl-header">
+                            <span>Or trigger from terminal via curl:</span>
+                            <button class="icon-btn" id="copy-curl-btn" title="Copy Curl Command"><i class="fa-regular fa-copy"></i></button>
+                        </div>
+                        <pre class="curl-code"><code id="curl-text">curl -X POST http://localhost:5000/webhook \
+  -H "Content-Type: application/json" \
+  -H "X-Webhook-Event: payment.succeeded" \
+  -d '{"id":"evt_103", "amount": 2999}'</code></pre>
+                    </div>
+
+                    <!-- Logs Stream -->
+                    <div class="stream-container">
+                        <div class="stream-header">
+                            <h3>Webhook Live Events Received</h3>
+                            <button class="clear-btn" id="clear-wh-logs"><i class="fa-solid fa-trash-can"></i> Clear</button>
+                        </div>
+                        <div class="log-stream" id="wh-log-stream">
+                            <!-- Logs will be populated here -->
+                            <div class="empty-state">
+                                <i class="fa-solid fa-satellite-dish"></i>
+                                <p>No Webhook payloads received yet.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+        
+        <footer>
+            <p>Made for learning WebSockets and Webhooks | Flask + Socket.IO + HTML5</p>
+        </footer>
+    </div>
+    
+    <!-- Link to JavaScript -->
+    <script src="/static/app.js"></script>
+</body>
+</html>
